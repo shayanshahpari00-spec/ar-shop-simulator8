@@ -24,7 +24,6 @@ jobs:
           mkdir -p /tmp/project
           unzip -q "$ZIP_FILE" -d /tmp/project
           shopt -s dotglob
-          # flatten if zip has a single top-level folder
           entries=(/tmp/project/*)
           if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
             cp -a "${entries[0]}"/. .
@@ -73,8 +72,6 @@ jobs:
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Upload APK artifact
-        uses
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
