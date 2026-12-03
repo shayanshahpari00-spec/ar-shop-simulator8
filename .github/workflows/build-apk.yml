@@ -20,13 +20,16 @@ jobs:
             echo "No zip file found in repo root"; exit 1
           fi
           echo "Using $ZIP_FILE"
+          rm -rf /tmp/project
           mkdir -p /tmp/project
           unzip -q "$ZIP_FILE" -d /tmp/project
           shopt -s dotglob
-          if [ -d /tmp/project/* ] && [ "$(ls -1 /tmp/project | wc -l)" = "1" ]; then
-            mv /tmp/project/*/* .
+          # flatten if zip has a single top-level folder
+          entries=(/tmp/project/*)
+          if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+            cp -a "${entries[0]}"/. .
           else
-            mv /tmp/project/* .
+            cp -a /tmp/project/. .
           fi
 
       - name: Set up Node.js
@@ -71,8 +74,4 @@ jobs:
         run: chmod +x gradlew && ./gradlew assembleDebug
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AR-Shop-Simulator-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+        uses
