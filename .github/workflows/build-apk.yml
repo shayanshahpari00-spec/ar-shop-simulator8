@@ -1,0 +1,78 @@
+name: Build APK from ZIP
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          set -e
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No zip file found in repo root"; exit 1
+          fi
+          echo "Using $ZIP_FILE"
+          mkdir -p /tmp/project
+          unzip -q "$ZIP_FILE" -d /tmp/project
+          shopt -s dotglob
+          if [ -d /tmp/project/* ] && [ "$(ls -1 /tmp/project | wc -l)" = "1" ]; then
+            mv /tmp/project/*/* .
+          else
+            mv /tmp/project/* .
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: |
+          if [ ! -d "android" ]; then npx cap add android; fi
+
+      - name: Ensure Android permissions
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+          for perm in ['<uses-permission android:name="android.permission.CAMERA" />',
+                       '<uses-permission android:name="android.permission.INTERNET" />']:
+              if perm not in s:
+                  s = s.replace('<application', perm + '\n    <application', 1)
+          feat = '<uses-feature android:name="android.hardware.camera" android:required="false" />'
+          if feat not in s:
+              s = s.replace('<application', feat + '\n    <application', 1)
+          p.write_text(s, encoding="utf-8")
+          PYCODE
+
+      - name: Sync web assets
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AR-Shop-Simulator-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
